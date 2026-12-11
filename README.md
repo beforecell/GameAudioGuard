@@ -26,3 +26,4 @@ powershell -NoProfile -File .\src\Build.ps1
 | 浅色 | 深色 |
 | --- | --- |
 | ![浅色界面](docs/screenshots/light.png) | ![深色界面](docs/screenshots/dark.png) |
+1.1.1 起，点击主窗口的关闭按钮会隐藏到托盘，左键单击托盘图标可重新打开主窗口。

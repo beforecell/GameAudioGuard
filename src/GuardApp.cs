@@ -41,7 +41,11 @@ internal sealed class GuardApp
         };
     }
 
-    internal int Run(bool background)
+    internal int Run(bool background
+#if INTERNAL_TEST
+        , string trayCheckPath = null
+#endif
+    )
     {
         using (icon)
         using (var menu = new Forms.ContextMenuStrip())
@@ -61,7 +65,10 @@ internal sealed class GuardApp
             tray.Icon = icon;
             tray.Text = "游戏音频守护";
             tray.ContextMenuStrip = menu;
-            tray.DoubleClick += (s, e) => Open();
+            tray.MouseClick += (s, e) =>
+            {
+                if (e.Button == Forms.MouseButtons.Left) Open();
+            };
             tray.Visible = true;
             RegisteredWaitHandle activation = ThreadPool.RegisterWaitForSingleObject(show,
                 (s, timedOut) => app.Dispatcher.BeginInvoke(new Action(Open)), null, Timeout.Infinite, false);
@@ -71,6 +78,11 @@ internal sealed class GuardApp
                     RunLog.Write("登录启动成功，请从托盘打开窗口选择有效的蓝牙耳机。");
                 engine.BeginPolling();
                 if (!background) Open();
+#if INTERNAL_TEST
+                if (trayCheckPath != null)
+                    app.Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle,
+                        new Action(() => CheckTrayClick(tray, trayCheckPath)));
+#endif
                 return app.Run();
             }
             finally
@@ -122,6 +134,50 @@ internal sealed class GuardApp
     }
 
 #if INTERNAL_TEST
+    internal static int RunTrayCheck(string path)
+    {
+        RunLog.SuppressWrites = true;
+        using (var signal = new EventWaitHandle(false, EventResetMode.AutoReset))
+        using (var engine = new GuardEngine(() => false, (address, notify) =>
+        {
+            throw new InvalidOperationException("Tray check must not run the audio workflow.");
+        }))
+            return new GuardApp(engine, signal).Run(false, path);
+    }
+
+    private void CheckTrayClick(Forms.NotifyIcon tray, string path)
+    {
+        try
+        {
+            GuardWindow original = view;
+            if (original == null || !original.IsVisibleForCheck)
+                throw new InvalidOperationException("The main window did not open.");
+            original.CloseForCheck();
+            if (original.IsVisibleForCheck || !tray.Visible)
+                throw new InvalidOperationException("Closing did not hide the main window to the tray.");
+
+            // Dispatch the shell's left-button notification to the actual NotifyIcon HWND.
+            var field = typeof(Forms.NotifyIcon).GetField("window", BindingFlags.Instance | BindingFlags.NonPublic);
+            var native = (Forms.NativeWindow)field.GetValue(tray);
+            const uint trayMouseMessage = 0x800;
+            SendMessage(native.Handle, trayMouseMessage, IntPtr.Zero, new IntPtr(0x201));
+            SendMessage(native.Handle, trayMouseMessage, IntPtr.Zero, new IntPtr(0x202));
+            if (view != original || !original.IsVisibleForCheck)
+                throw new InvalidOperationException("One tray left click did not restore the same window.");
+
+            File.WriteAllText(path, "PASS: close hides the main window; one NotifyIcon left click restores the same window.");
+            app.Shutdown(0);
+        }
+        catch (Exception error)
+        {
+            File.WriteAllText(path, error.ToString());
+            app.Shutdown(1);
+        }
+    }
+
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    private static extern IntPtr SendMessage(IntPtr hwnd, uint message, IntPtr wParam, IntPtr lParam);
+
     internal static int RunQualityCheck(string mode, string path)
     {
         RunLog.SuppressWrites = true;
@@ -479,6 +535,9 @@ internal sealed class GuardWindow : IDisposable
     }
 
 #if INTERNAL_TEST
+    internal bool IsVisibleForCheck { get { return window.IsVisible; } }
+    internal void CloseForCheck() { window.Close(); }
+
     internal void PrepareQualityWindow()
     {
         window.WindowStartupLocation = WindowStartupLocation.Manual;

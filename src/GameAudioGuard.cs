@@ -9,8 +9,8 @@ using Microsoft.Win32;
 [assembly: AssemblyTitle("游戏音频守护")]
 [assembly: AssemblyDescription("《绝地潜兵 2》蓝牙耳机监测")]
 [assembly: AssemblyProduct("游戏音频守护")]
-[assembly: AssemblyVersion("1.1.0.0")]
-[assembly: AssemblyFileVersion("1.1.0.0")]
+[assembly: AssemblyVersion("1.1.1.0")]
+[assembly: AssemblyFileVersion("1.1.1.0")]
 
 internal static class GameAudioGuard
 {
@@ -21,6 +21,8 @@ internal static class GameAudioGuard
 #if INTERNAL_TEST
         if (args.Length == 3 && args[0] == "--qa")
             return GuardApp.RunQualityCheck(args[1], args[2]);
+        if (args.Length == 2 && args[0] == "--qa-tray")
+            return GuardApp.RunTrayCheck(args[1]);
 #endif
         if (args.Length != 0 && !background) return 2;
 
