@@ -19,3 +19,10 @@ powershell -NoProfile -File .\src\Build.ps1
 ```
 
 生成的程序位于 `src/bin/GameAudioGuard.exe`。
+## 界面
+
+新版提供浅色、深色及跟随系统主题，以及系统托盘、运行日志和 DPI 缩放支持。以下为 1.1.0 在 4K 屏幕、150% 缩放下的实拍。
+
+| 浅色 | 深色 |
+| --- | --- |
+| ![浅色界面](docs/screenshots/light.png) | ![深色界面](docs/screenshots/dark.png) |

@@ -1,18 +1,16 @@
 using System;
-using System.Drawing;
 using System.Globalization;
 using System.IO;
 using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Threading;
-using System.Windows.Forms;
 using Microsoft.Win32;
 
 [assembly: AssemblyTitle("游戏音频守护")]
 [assembly: AssemblyDescription("《绝地潜兵 2》蓝牙耳机监测")]
 [assembly: AssemblyProduct("游戏音频守护")]
-[assembly: AssemblyVersion("1.0.0.0")]
-[assembly: AssemblyFileVersion("1.0.0.0")]
+[assembly: AssemblyVersion("1.1.0.0")]
+[assembly: AssemblyFileVersion("1.1.0.0")]
 
 internal static class GameAudioGuard
 {
@@ -20,16 +18,11 @@ internal static class GameAudioGuard
     private static int Main(string[] args)
     {
         bool background = args.Length == 1 && args[0] == "--background";
-        string preview = null;
 #if INTERNAL_TEST
-        if (args.Length == 2 && args[0] == "--render-preview")
-            preview = args[1];
+        if (args.Length == 3 && args[0] == "--qa")
+            return GuardApp.RunQualityCheck(args[1], args[2]);
 #endif
-        if (args.Length != 0 && !background && preview == null)
-            return 2;
-
-        Application.EnableVisualStyles();
-        Application.SetCompatibleTextRenderingDefault(false);
+        if (args.Length != 0 && !background) return 2;
 
         bool first;
         using (var instance = new Mutex(true, @"Local\GameAudioGuard.Monitor", out first))
@@ -37,36 +30,14 @@ internal static class GameAudioGuard
         {
             if (!first)
             {
-                if (!background && preview == null)
-                    show.Set();
+                if (!background) show.Set();
                 return 0;
             }
 
-            using (var window = new AudioGuardWindow(show, background, preview))
-                Application.Run(window);
+            System.Windows.Forms.Application.EnableVisualStyles();
+            using (var engine = GuardEngine.Create())
+                return new GuardApp(engine, show).Run(background);
         }
-        return 0;
-    }
-}
-
-internal static class MonitorWorkflow
-{
-    internal static string Apply(IHeadset headset, Action<string> notify)
-    {
-        if (!headset.IsHandsfreeEnabled())
-            return "免提电话服务已关闭，本次跳过断连。";
-        if (!headset.IsConnected())
-            return null;
-
-        headset.VerifyAudioControls();
-        if (!headset.DisableHandsfree())
-            return "免提电话服务已关闭，本次跳过断连。";
-
-        notify("免提电话服务已关闭，正在断开耳机…");
-        headset.DisconnectAudio();
-        notify("已确认断开，正在连接立体声音频…");
-        headset.ConnectAudio();
-        return "已关闭免提电话服务，立体声音频已重新连接。";
     }
 }
 
@@ -84,7 +55,7 @@ internal static class UserSettings
             if (!ulong.TryParse(key.GetValue("Address") as string, NumberStyles.HexNumber,
                 CultureInfo.InvariantCulture, out address) || address == 0 || address > 0xFFFFFFFFFFFF)
                 return null;
-            return new HeadsetChoice(address, key.GetValue("Name", "上次选中的耳机") as string);
+            return new HeadsetChoice(address, key.GetValue("Name") as string ?? "上次选中的耳机");
         }
     }
 
@@ -95,6 +66,21 @@ internal static class UserSettings
             key.SetValue("Address", headset.Address.ToString("X12", CultureInfo.InvariantCulture));
             key.SetValue("Name", headset.Name);
         }
+    }
+
+    internal static int ReadTheme()
+    {
+        using (RegistryKey key = Registry.CurrentUser.OpenSubKey(Key))
+        {
+            int mode = key == null ? 0 : (key.GetValue("Theme") as int? ?? 0);
+            return mode >= 0 && mode <= 2 ? mode : 0;
+        }
+    }
+
+    internal static void SaveTheme(int mode)
+    {
+        using (RegistryKey key = Registry.CurrentUser.CreateSubKey(Key))
+            key.SetValue("Theme", mode, RegistryValueKind.DWord);
     }
 }
 
@@ -199,7 +185,7 @@ internal static class LogonStartup
         if ((folder.Attributes & FileAttributes.ReparsePoint) != 0)
             throw new InvalidOperationException("安装目录是重解析点，无法设置自启动。");
 
-        string source = Path.GetFullPath(Application.ExecutablePath);
+        string source = Path.GetFullPath(System.Reflection.Assembly.GetExecutingAssembly().Location);
         if (string.Equals(source, InstallExe, StringComparison.OrdinalIgnoreCase))
             return;
         if (File.Exists(InstallExe))

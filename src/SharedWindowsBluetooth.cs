@@ -28,7 +28,7 @@ internal sealed class HeadsetChoice
 
     public override string ToString()
     {
-        return Name + "  ·  " + (Address & 0xFFFF).ToString("X4");
+        return Name;
     }
 }
 
@@ -122,6 +122,8 @@ internal sealed class Headset : IHeadset, IDisposable
         var result = new List<HeadsetChoice>();
         foreach (KeyValuePair<ulong, string> device in paired)
         {
+            if (IsFindMyAlias(device.Value))
+                continue;
             using (StereoEndpoint endpoint = StereoEndpoint.TryFind(device.Key))
             {
                 if (endpoint != null)
@@ -131,6 +133,17 @@ internal sealed class Headset : IHeadset, IDisposable
         }
         result.Sort((a, b) => StringComparer.CurrentCultureIgnoreCase.Compare(a.Name, b.Name));
         return result;
+    }
+
+    internal static bool IsFindMyAlias(string name)
+    {
+        if (string.IsNullOrWhiteSpace(name)) return false;
+        name = name.Trim();
+        return name.Equals("Find My", StringComparison.OrdinalIgnoreCase) ||
+            name.EndsWith(" - Find My", StringComparison.OrdinalIgnoreCase) ||
+            name.EndsWith(" (Find My)", StringComparison.OrdinalIgnoreCase) ||
+            name.EndsWith(" - 查找", StringComparison.Ordinal) ||
+            name.EndsWith("（查找）", StringComparison.Ordinal);
     }
 
     public bool IsHandsfreeEnabled()
